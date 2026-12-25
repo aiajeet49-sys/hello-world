@@ -1,0 +1,181 @@
+<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Free Demo | Growth Edge Kids</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f5f0ff;color:#35274b;font:16px system-ui,sans-serif}main{max-width:900px;margin:auto;padding:16px}header{background:linear-gradient(125deg,#6143a1,#a44caa);color:white;text-align:center;padding:20px;border-radius:22px}header small{letter-spacing:2px}h1{margin:6px 0;font-size:clamp(27px,6vw,44px)}p{margin:5px 0}.panel{background:white;padding:16px;border-radius:20px;margin-top:14px;box-shadow:0 4px 14px #38205b14}button,select,input{font:inherit;color:inherit}button,select{cursor:pointer;border:2px solid #ded2ed;background:white;border-radius:12px;padding:9px;touch-action:manipulation}button:focus-visible,select:focus-visible{outline:3px solid #7144b5}h2{font-size:19px;margin:0 0 10px}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1;min-width:90px}.palette{display:grid;grid-template-columns:repeat(8,1fr);gap:9px}.swatch{height:42px;border:3px solid white;border-radius:50%;box-shadow:0 0 0 1px #b8a9c8}.active{box-shadow:0 0 0 3px #503087!important}.canvas{background:white;border:2px solid #e3d8ef;border-radius:20px;overflow:hidden;margin:12px 0}svg{display:block;width:100%;max-height:430px;touch-action:manipulation}.paint{stroke:#282238;stroke-width:3.5;stroke-linejoin:round;stroke-linecap:round;cursor:crosshair}.primary{background:#7046ac;color:white;border-color:#7046ac}.muted{color:#675879;font-size:13px}.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px;max-height:290px;overflow:auto}.gallery button{font-size:13px;min-height:48px}.gallery button.selected{background:#ede0ff;border-color:#784eb4}.bar{height:8px;background:#e8def2;border-radius:9px;overflow:hidden}.bar i{display:block;background:#8657c4;height:100%}input{width:100%;border:2px solid #ded2ed;border-radius:10px;padding:10px;margin:8px 0}@media(max-width:480px){main{padding:9px}.panel{padding:11px}.palette{grid-template-columns:repeat(6,1fr)}.swatch{height:35px}}@media print{body{background:white}header,.controls,.palettepanel,.gallerypanel,.status{display:none}.panel{box-shadow:none;margin:0}.canvas{border:0}svg{max-height:220mm}main{padding:0}}
+</style><main><header><small>GROWTH EDGE KIDS</small><h1>Color the Animal</h1><p>Little Artist Studio · 10 Free Coloring Sheets</p><small>AGES 3–5</small></header><section class="panel gallerypanel"><h2>1. Choose a coloring sheet</h2><select id="cat" aria-label="Category"></select><input id="search" placeholder="Search animals…" aria-label="Search animal"><div class="gallery" id="gallery"></div></section><section class="panel"><h2 id="name"></h2><p class="muted">Pick a color, then tap a white area to fill it.</p><div class="canvas"><svg id="art" viewBox="0 0 360 300" xmlns="http://www.w3.org/2000/svg"></svg></div><div class="status"><p id="status"></p><div class="bar"><i id="bar"></i></div></div><div class="controls row"><button id="undo">↶ Undo</button><button id="reset">Reset</button><button id="save" class="primary">Save PNG</button><button id="print">Print</button></div></section><section class="panel palettepanel"><h2>2. Pick your color</h2><div class="palette" id="palette"></div><p id="color" class="muted"></p></section><p class="muted">Free demo • 10 creatures. Offline coloring studio. Progress is saved on this device when browser storage is available. Save a PNG to keep a copy.</p></main><script>
+const $ = id => document.getElementById(id);
+const art = $('art');
+const names=['Elephant','Baby T Rex','Lion','Panda','Rabbit','Dolphin','Butterfly'];
+const fantasy=['Rainbow Unicorn','Cloud Dragon','Star Bunny'];
+const animals=[...names.map((base,i)=>({name:base,base,cat:i===1?'Dinosaurs':i>=16?'Water & wings':i>=10?'Farm & friends':'Animal friends',scene:0})),...fantasy.map(base=>({name:base,base,cat:'Fantasy creatures',scene:0}))];
+const colors=[['Red','#f44355'],['Orange','#ff963c'],['Yellow','#ffdc48'],['Lime','#a6d84b'],['Green','#40b978'],['Sky blue','#66c9f5'],['Blue','#4879e8'],['Purple','#9d6cdb'],['Pink','#f58cbb'],['Brown','#a36a43'],['Peach','#ffcc9e'],['Gray','#aab5c4'],['Black','#343342'],['Teal','#36b9b1'],['Cream','#fff1c4'],['White','#ffffff']];
+let current=0, color=1, history=[], saved={};
+try { saved=JSON.parse(localStorage.getItem('ge-kids-demo-v1')||'{}')||{}; } catch(e) {}
+function persist(){try{localStorage.setItem('ge-kids-demo-v1',JSON.stringify(saved))}catch(e){}}
+const E=(x,y,rx,ry)=>`<ellipse class="paint" cx="${x}" cy="${y}" rx="${rx}" ry="${ry}"/>`, P=d=>`<path class="paint" d="${d}"/>`, eye=(x,y)=>`<circle cx="${x}" cy="${y}" r="5" fill="#282238"/><circle cx="${x-1.5}" cy="${y-1.5}" r="1.5" fill="white"/>`, line=d=>`<path d="${d}" fill="none" stroke="#282238" stroke-width="3" stroke-linecap="round"/>`;
+
+function extraDrawing(a){
+let [,cat,t,f]=a.extra; const e=(x,y,rx,ry)=>E(x,y,rx,ry), p=P, l=line;
+const eyes=(x=180,y=124,d=23)=>eye(x-d,y)+eye(x+d,y);
+const smile=(x=180,y=155)=>l(`M${x-12} ${y} Q${x} ${y+11} ${x+12} ${y}`);
+const spots=()=>e(151,98,8,7)+e(207,98,8,7)+e(180,86,7,6)+e(140,160,7,7)+e(220,160,7,7);
+const stripes=()=>p('M151 75 L164 103 L174 72Z')+p('M187 72 L198 103 L209 75Z');
+const star=(x,y)=>p(`M${x} ${y-13} l4 9 10 1 -7 7 2 10 -9 -5 -9 5 2 -10 -7 -7 10 -1Z`);
+let s='';
+if(['cat','dog','bear','ape','deer','cow','horse','rabbit'].includes(t)){
+ if(f==='tail')s+=p('M226 213 Q316 199 290 126 Q341 185 292 232 Q263 250 223 240Z');
+ if(f==='hump')s+=p('M121 219 Q125 155 151 166 Q175 127 196 166 Q230 158 239 218Z');
+ s+=e(180,216,63,40)+e(133,249,25,14)+e(227,249,25,14);
+ if(f==='horn'||f==='antler'){s+=p('M132 90 Q104 57 120 31 Q127 57 149 75Z')+p('M211 75 Q233 57 240 31 Q256 57 228 90Z');if(f==='antler')s+=l('M123 59 L99 43 M121 49 L134 30 M237 59 L261 43 M239 49 L226 30');}
+ if(t==='rabbit'||f==='long'&&t==='horse')s+=e(146,64,19,42)+e(214,64,19,42)+e(146,61,8,25)+e(214,61,8,25);
+ else if(t==='cat'||f==='point'||f==='tuft')s+=p('M110 105 L105 49 L154 79Z')+p('M206 79 L255 49 L250 105Z');
+ else if(t==='dog')s+=e(111,113,27,43)+e(249,113,27,43);
+ else s+=e(116,83,23,23)+e(244,83,23,23);
+ if(f==='spike'||f==='wool')s+=p('M105 113 L96 82 L122 84 L127 57 L151 71 L180 48 L208 71 L233 57 L238 84 L264 82 L255 113Z');
+ s+=e(180,126,73,59);
+ if(f==='mask')s+=p('M111 113 Q142 92 180 112 Q218 92 249 113 L237 146 Q209 156 180 139 Q151 156 123 146Z');
+ if(f==='spots')s+=spots(); if(f==='stripe')s+=stripes();
+ s+=e(180,160,36,22)+eyes()+p('M169 150 Q180 143 191 150 L180 160Z')+smile(180,167);
+ if(t==='horse'||t==='cow'||t==='deer')s+=e(168,155,4,3)+e(192,155,4,3);
+ if(f==='crest')s+=star(180,65);
+}else if(t==='bird'){
+ if(f==='fan')s+=p('M180 206 Q32 188 46 79 Q74 35 104 76 Q127 22 155 61 Q180 16 205 61 Q233 22 256 76 Q286 35 314 79 Q328 188 180 206Z');
+ s+=l('M155 229 L151 257 L134 261 M204 229 L209 257 L226 261');
+ s+=e(180,184,65,58)+e(147,185,29,37)+e(180,117,51,45);
+ if(f==='neck')s+=p('M151 142 Q141 103 158 77 L190 86 Q175 115 196 153Z')+e(177,81,34,29);
+ if(f==='crest'||f==='comb')s+=p('M150 81 Q143 45 163 58 Q172 28 183 57 Q204 40 210 83Z');
+ s+=eyes(180,f==='neck'?79:112,18);
+ s+=f==='bill'?p('M195 120 Q267 105 277 129 Q249 149 198 141Z'):p('M165 132 L195 132 L180 149Z');
+ if(f==='belly')s+=e(180,192,32,36); if(f==='wing')s+=e(148,184,20,27);
+}else if(t==='fish'){
+ s+=p('M95 145 L38 100 Q54 150 38 204 L95 176Z')+p('M140 107 Q166 56 211 97 L223 116Z')+e(180,151,101,63);
+ if(f==='stripe')s+=p('M146 91 Q127 150 147 211 L166 212 Q147 151 166 91Z')+p('M191 91 Q173 150 193 211 L212 210 Q194 151 211 95Z');
+ if(f==='spots')s+=spots(); if(f==='spout')s+=p('M174 88 Q139 53 151 39 Q172 41 180 67 Q188 41 209 39 Q221 53 186 88Z');
+ s+=eye(248,138)+smile(265,164);
+}else if(t==='octo'||t==='jelly'){
+ for(let i=0;i<6;i++){let x=91+i*34;s+=p(`M${x} 170 Q${x-18} 227 ${x+2} 250 Q${x+17} 263 ${x+24} 244 Q${x+5} 227 ${x+30} 174Z`)}
+ s+=p('M84 173 Q82 67 180 65 Q278 67 276 173 Q180 198 84 173Z')+eyes(180,128,28)+smile(180,155);
+}else if(t==='crab'){
+ s+=p('M110 171 Q59 159 54 116 L75 111 Q84 144 125 146Z')+p('M250 171 Q301 159 306 116 L285 111 Q276 144 235 146Z');
+ s+=p('M54 127 Q18 110 32 77 L52 98 L67 74 Q93 106 70 128Z')+p('M306 127 Q342 110 328 77 L308 98 L293 74 Q267 106 290 128Z');
+ s+=e(180,180,85,48)+e(150,128,15,25)+e(210,128,15,25)+eyes(180,122,30)+smile(180,177);
+}else if(t==='star'){
+ s+=p('M180 45 L207 113 L285 115 L226 164 L246 238 L180 196 L114 238 L134 164 L75 115 L153 113Z')+eyes(180,139,22)+smile(180,160);
+}else if(t==='ray'){
+ s+=p('M179 174 Q205 213 257 253 Q200 233 163 192Z')+p('M180 65 Q228 91 305 148 Q256 198 180 207 Q104 198 55 148 Q132 91 180 65Z')+eyes(180,131,25)+smile(180,155);
+}else if(t==='sea'||t==='snake'||t==='worm'){
+ s+=p('M133 92 Q76 123 112 173 Q141 208 214 188 Q261 173 271 207 Q281 247 211 254 Q143 260 102 222 Q65 184 78 141 Q88 96 133 92Z')+e(148,100,56,42)+eye(169,92)+smile(170,115);
+ if(f==='hood')s+=p('M101 102 Q63 57 113 40 Q147 48 155 77Z');
+}else if(t==='lizard'||t==='turtle'||t==='snail'){
+ s+=p('M225 186 Q284 200 318 147 Q311 222 228 228Z')+e(178,181,79,49)+e(127,221,23,14)+e(227,221,23,14)+e(105,151,44,35)+eye(94,140)+smile(95,161);
+ if(t==='turtle'||t==='snail')s+=e(185,153,65,47)+p('M164 132 L187 117 L209 132 L207 156 L187 170 L166 156Z');
+ if(f==='crest'||f==='teeth')s+=p('M135 141 L148 112 L164 137 L180 106 L197 137 L214 113 L230 148Z');if(f==='spots')s+=spots();
+}else if(t==='seal'){
+ s+=p('M222 190 Q279 170 303 200 Q280 221 230 220Z')+e(180,180,82,48)+e(130,211,29,17)+e(180,121,57,48)+eyes(180,117,20)+e(180,143,25,15)+smile(180,146);
+ if(f==='tusk')s+=p('M161 146 L155 177 L169 155Z')+p('M199 146 L205 177 L191 155Z');
+}else if(t==='frog'){
+ s+=e(123,218,35,22)+e(237,218,35,22)+e(180,188,69,48)+e(180,131,74,48)+e(144,87,25,25)+e(216,87,25,25)+eyes(180,86,36)+smile(180,147);if(f==='spots')s+=e(145,178,10,8)+e(213,180,10,8);if(f==='gill')s+=p('M110 110 L68 83 L78 122 L61 141 L111 145Z')+p('M250 110 L292 83 L282 122 L299 141 L249 145Z');
+}else if(t==='bug'||t==='fly'){
+ if(t==='fly'||f==='stripe')s+=e(122,126,50,32)+e(238,126,50,32);
+ for(let i=0;i<3;i++){let y=145+i*25;s+=l(`M140 ${y} L103 ${y-13} L86 ${y+8} M220 ${y} L257 ${y-13} L274 ${y+8}`)}
+ s+=e(180,175,46,63)+e(180,111,36,29)+l('M164 89 Q145 58 132 69 M196 89 Q215 58 228 69')+eyes(180,108,15)+smile(180,122);if(f==='spots')s+=e(162,160,10,10)+e(198,160,10,10)+e(180,198,10,10);if(f==='stripe')s+=p('M137 163 L223 163 L224 180 L136 180Z');
+}
+if(cat==='Fantasy')s+=star(48,49)+star(312,49);
+return s;
+}
+function animalDrawing(a){
+if(a.extra)return extraDrawing(a);
+let n=a.base, s='';
+if(fantasy.includes(n))return fantasyDrawing(n);
+const smile=(x,y)=>line(`M${x-13} ${y} Q${x} ${y+13} ${x+13} ${y}`);
+const eyes=(x,y,d=24)=>eye(x-d,y)+eye(x+d,y);
+const head=()=>E(180,133,75,64);
+const body=()=>E(180,221,65,42)+E(131,248,27,15)+E(229,248,27,15);
+const ears=()=>E(117,80,23,25)+E(243,80,23,25);
+const muzzle=()=>E(180,164,35,23)+P('M168 153 Q180 146 192 153 L180 164Z')+smile(180,171);
+if(n==='Elephant'){
+s+=body()+E(91,124,49,65)+E(269,124,49,65)+E(91,124,30,43)+E(269,124,30,43)+head();
+s+=P('M155 149 Q180 160 204 149 L204 210 Q205 247 173 245 Q147 244 147 224 Q174 231 175 207 L173 177 Q156 174 155 149Z')+eyes(180,126,29);
+}else if(n==='Baby T Rex'){
+s+=P('M213 178 Q273 190 315 137 Q306 213 230 222Z')+E(190,193,63,48)+E(150,236,29,20)+E(223,236,29,20)+P('M157 155 L171 124 L188 151 L203 124 L218 160Z')+P('M113 140 Q111 100 140 91 Q179 81 188 124 L179 183 Q140 195 113 165Z')+P('M69 105 Q81 70 126 76 Q163 77 167 108 L163 136 Q139 156 91 145 Q61 140 69 105Z')+P('M76 130 Q112 143 159 127 Q145 155 101 151Z')+eye(132,102)+E(84,112,4,3)+P('M176 174 Q188 164 198 178 L207 191 L192 195 L181 187Z')+E(218,176,10,9)+E(233,194,9,8);
+}else if(n==='Lion'){
+s+=body()+P('M180 49 Q203 35 216 55 Q243 42 249 68 Q278 69 270 95 Q293 111 275 132 Q292 154 268 169 Q273 195 245 198 Q233 222 211 207 Q180 228 156 209 Q127 222 117 198 Q90 196 91 172 Q66 155 83 132 Q65 108 89 96 Q83 68 111 69 Q122 44 147 55 Q162 38 180 49Z')+ears()+head()+eyes(180,125)+muzzle();
+}else if(n==='Giraffe'){
+s+=E(180,239,54,28)+P('M151 230 L153 106 L207 106 L210 230 Q180 247 151 230Z')+E(130,79,26,14)+E(230,79,26,14)+P('M151 65 L146 39 Q153 28 161 38 L170 64Z')+P('M190 64 L199 38 Q207 28 214 39 L209 66Z')+E(180,93,46,41)+E(180,119,37,21)+eyes(180,86,20)+smile(180,122)+E(164,160,10,13)+E(196,184,11,13)+E(166,210,10,11);
+}else if(n==='Dolphin'){
+s+=P('M76 177 Q39 160 32 126 Q62 132 83 150 Q94 119 114 112 L117 154Z')+P('M149 116 Q151 73 180 60 L196 111Z')+P('M73 165 Q96 102 179 103 Q235 98 258 132 L307 151 Q318 163 302 171 L258 178 Q222 218 157 207 Q101 204 73 165Z')+P('M159 164 Q192 157 211 177 Q185 205 151 208Z')+eye(237,140)+line('M267 168 Q286 176 301 165');
+}else if(n==='Fish'){
+s+=P('M98 144 L39 101 Q52 151 39 204 L98 176Z')+P('M137 107 Q158 57 212 95 L226 116Z')+E(181,151,101,63)+P('M150 146 Q179 125 204 151 Q180 182 150 169Z')+P('M206 94 Q190 149 207 210 L223 205 Q208 151 223 101Z')+eye(249,137)+smile(273,165);
+}else if(n==='Turtle'){
+s+=E(110,222,26,18)+E(224,222,26,18)+E(180,155,92,70)+E(180,155,68,48)+P('M154 137 L180 119 L206 137 L201 167 L180 181 L159 167Z')+E(180,86,38,34)+eyes(180,81,15)+smile(180,98);
+}else if(n==='Butterfly'){
+s+=E(110,111,61,48)+E(250,111,61,48)+E(116,185,50,38)+E(244,185,50,38)+E(110,111,31,23)+E(250,111,31,23)+E(180,163,24,66)+E(180,91,31,27)+line('M166 69 Q145 36 133 49 M194 69 Q215 36 227 49')+eyes(180,88,13)+smile(180,101);
+}else if(n==='Owl'){
+s+=E(180,178,79,76)+P('M106 104 L104 56 L143 80 Q180 66 217 80 L256 56 L254 104Z')+head()+E(147,125,32,34)+E(213,125,32,34)+eyes(180,125,33)+P('M168 153 L192 153 L180 171Z')+E(180,211,34,25);
+}else{
+s+=body();
+if(n==='Rabbit')s+=E(145,62,22,48)+E(215,62,22,48)+E(145,57,10,29)+E(215,57,10,29);
+else if(n==='Cat'||n==='Fox')s+=P('M110 104 L105 48 L151 78Z')+P('M209 78 L255 48 L250 104Z');
+else if(n==='Dog')s+=E(109,113,29,48)+E(251,113,29,48);
+else if(n==='Cow')s+=E(105,88,29,16)+E(255,88,29,16)+P('M132 80 L121 48 L145 67Z')+P('M215 67 L239 48 L228 80Z');
+else if(n==='Horse'||n==='Zebra')s+=E(145,66,15,32)+E(215,66,15,32)+P('M159 81 Q151 39 183 49 Q211 42 207 82Z');
+else if(n==='Sheep')s+=E(105,100,26,18)+E(255,100,26,18)+E(150,75,25,20)+E(180,65,25,22)+E(210,75,25,20);
+else s+=ears();
+s+=head();
+if(n==='Panda')s+=E(151,123,20,25)+E(209,123,20,25);
+if(n==='Tiger'||n==='Zebra')s+=P('M153 72 L164 102 L174 70Z')+P('M185 70 L196 102 L207 73Z')+P('M110 113 L136 124 L110 133Z')+P('M250 113 L224 124 L250 133Z');
+if(n==='Fox')s+=P('M111 133 Q146 145 180 177 Q214 145 249 133 Q235 195 180 198 Q125 195 111 133Z');
+s+=eyes(180,124,24);
+if(n==='Pig')s+=E(180,162,34,22)+E(168,161,5,7)+E(192,161,5,7);
+else if(n==='Cow'||n==='Horse'||n==='Zebra')s+=E(180,164,45,25)+E(165,158,5,4)+E(195,158,5,4)+smile(180,173);
+else s+=muzzle();
+if(n==='Rabbit')s+=P('M171 176 L171 188 L189 188 L189 176Z');
+if(n==='Cat')s+=line('M145 160 L109 153 M145 169 L109 172 M215 160 L251 153 M215 169 L251 172');
+}
+return s;}
+function fantasyDrawing(n){
+const star=(x,y)=>P(`M${x} ${y-13} l4 9 10 1 -7 7 2 10 -9 -5 -9 5 2 -10 -7 -7 10 -1Z`);
+const eyes=(x,y,d)=>eye(x-d,y)+eye(x+d,y);
+const smile=(x,y)=>line(`M${x-12} ${y} Q${x} ${y+12} ${x+12} ${y}`);
+const body=E(180,213,68,43)+E(135,248,27,15)+E(225,248,27,15);
+if(n==='Rainbow Unicorn')return body+P('M120 110 Q93 70 127 48 Q152 52 161 80 Q181 51 211 67 Q247 80 247 126Z')+P('M164 76 L181 15 L199 76Z')+P('M116 96 L109 49 Q143 52 153 87Z')+P('M208 87 Q218 52 251 49 L244 96Z')+E(180,131,75,61)+P('M125 95 Q145 61 182 80 Q214 62 233 91 Q206 94 194 113 Q173 95 153 115Z')+E(180,161,35,22)+eyes(180,130,25)+smile(180,163)+star(180,208);
+if(n==='Cloud Dragon')return P('M122 179 Q54 100 26 132 Q42 177 72 177 Q45 205 80 218 L125 209Z')+P('M238 179 Q306 100 334 132 Q318 177 288 177 Q315 205 280 218 L235 209Z')+body+P('M123 93 L102 48 L148 75Z')+P('M212 75 L258 48 L237 93Z')+E(180,128,76,62)+P('M152 71 L164 43 L180 68 L196 43 L208 71Z')+E(180,158,40,25)+eyes(180,121,25)+smile(180,162)+E(167,151,4,3)+E(193,151,4,3);
+if(n==='Star Bunny')return body+E(145,68,24,55)+E(215,68,24,55)+E(145,62,11,34)+E(215,62,11,34)+E(180,135,72,59)+eyes(180,129,25)+E(180,158,31,20)+smile(180,161)+star(180,209)+star(69,73)+star(292,63);
+if(n==='Moon Fox')return P('M223 213 Q301 201 300 146 Q340 215 264 243Z')+body+P('M109 112 L101 48 L156 81Z')+P('M204 81 L259 48 L251 112Z')+E(180,132,75,60)+P('M110 131 Q149 137 180 170 Q211 137 250 131 Q233 195 180 195 Q127 195 110 131Z')+eyes(180,123,25)+P('M168 154 L192 154 L180 166Z')+smile(180,173)+P('M62 40 Q31 51 49 75 Q62 88 81 76 Q59 66 62 40Z');
+if(n==='Butterfly Whale')return P('M100 130 Q56 44 23 72 Q14 125 83 156Z')+P('M255 130 Q298 44 337 72 Q346 125 277 156Z')+P('M85 160 Q35 151 31 187 Q48 215 99 187Z')+P('M275 160 Q325 151 329 187 Q312 215 261 187Z')+E(180,164,101,65)+P('M121 192 Q180 222 239 192 Q215 229 180 229 Q145 229 121 192Z')+eyes(180,151,33)+smile(180,178)+P('M170 96 Q142 72 157 57 Q177 67 180 85 Q183 67 203 57 Q218 72 190 96Z');
+return P('M224 192 Q283 194 316 145 Q311 221 233 229Z')+E(180,198,62,47)+E(144,239,27,18)+E(219,239,27,18)+P('M133 101 L150 60 L170 90 L190 52 L211 91 L230 68 L237 113Z')+E(166,126,68,51)+E(115,143,51,30)+eye(151,114)+smile(112,151)+P('M190 175 L204 162 L216 176 L204 188Z')+P('M218 193 L231 180 L244 193 L231 206Z');
+}
+function drawing(a){let s=animalDrawing(a);let k=a.scene;
+const sun=()=>E(38,45,20,20)+line('M38 16 L38 8 M10 45 L3 45 M66 45 L73 45 M17 24 L11 18 M59 24 L65 18');
+const star=(x,y)=>P(`M${x} ${y-19} l6 12 14 2 -10 10 3 14 -13 -7 -13 7 3 -14 -10 -10 14 -2Z`);
+const heart=(x,y)=>P(`M${x} ${y+17} Q${x-30} ${y-3} ${x-15} ${y-15} Q${x-5} ${y-22} ${x} ${y-10} Q${x+10} ${y-24} ${x+19} ${y-12} Q${x+29} ${y+1} ${x} ${y+17}Z`);
+const flower=(x,y)=>E(x,y,10,10)+E(x,y-17,9,10)+E(x-16,y,10,9)+E(x+16,y,10,9)+E(x,y+17,9,10);
+const cloud=(x,y)=>P(`M${x-26} ${y+10} Q${x-37} ${y-9} ${x-18} ${y-12} Q${x-8} ${y-34} ${x+9} ${y-15} Q${x+32} ${y-21} ${x+32} ${y} Q${x+31} ${y+12} ${x+17} ${y+12}Z`);
+const leaf=(x,y)=>P(`M${x-15} ${y+15} Q${x-25} ${y-18} ${x+19} ${y-20} Q${x+25} ${y+15} ${x-15} ${y+15}Z`);
+const balloon=(x,y)=>E(x,y,15,20)+line(`M${x} ${y+20} Q${x-9} ${y+31} ${x} ${y+43}`);
+if(k){
+const moon=(x,y)=>P(`M${x+8} ${y-22} Q${x-22} ${y-14} ${x-19} ${y+6} Q${x-14} ${y+28} ${x+12} ${y+19} Q${x-4} ${y+8} ${x+8} ${y-22}Z`);
+const rainbow=()=>P('M15 65 Q15 15 55 15 Q95 15 95 65 L82 65 Q82 29 55 29 Q28 29 28 65Z');
+const scenesArt=[
+'',sun()+cloud(315,48),moon(39,43)+star(315,43),flower(39,45)+flower(319,45),
+star(38,42)+star(319,45),heart(38,45)+heart(319,45),cloud(38,45)+cloud(319,45),
+rainbow()+cloud(319,45),leaf(38,45)+leaf(319,45),balloon(38,38)+balloon(319,38),
+flower(38,45)+leaf(319,45),leaf(38,45)+flower(319,45),
+flower(38,45)+sun(),sun()+star(319,45),leaf(38,45)+cloud(319,45),
+cloud(38,45)+star(319,45),sun()+leaf(319,45),sun()+heart(319,45),
+moon(38,45)+cloud(319,45),balloon(38,38)+star(319,45),
+star(38,45)+leaf(319,45),star(38,45)+flower(319,45),
+heart(38,45)+sun(),rainbow()+star(319,45),balloon(38,38)+heart(319,45)
+];
+s+=scenesArt[k]||'';
+}
+return s;}
+function status(){let p=[...art.querySelectorAll('.paint')],done=p.filter(x=>x.getAttribute('fill')&&x.getAttribute('fill')!=='#ffffff').length;let pct=p.length?Math.round(done/p.length*100):0;$('status').textContent='⭐ '+pct+'% colored';$('bar').style.width=pct+'%';}
+function snap(){return [...art.querySelectorAll('.paint')].map(x=>x.getAttribute('fill')||'#ffffff')}
+function restore(arr){art.querySelectorAll('.paint').forEach((x,i)=>x.setAttribute('fill',arr[i]||'#ffffff'));saved[current]=snap();persist();status()}
+function show(){let a=animals[current];$('name').textContent=a.name+' · '+a.cat;art.innerHTML=drawing(a);art.querySelectorAll('.paint').forEach(x=>{x.style.fill='';x.setAttribute('fill','#ffffff')});if(saved[current])restore(saved[current]);history=[];status();gallery()}
+function gallery(){let q=$('search').value.toLowerCase(),cat=$('cat').value;$('gallery').innerHTML='';animals.forEach((a,i)=>{if((cat!=='All'&&a.cat!==cat)||!a.name.toLowerCase().includes(q))return;let b=document.createElement('button');b.textContent=a.name;b.className=i===current?'selected':'';b.onclick=()=>{current=i;show()};$('gallery').appendChild(b)});if(!$('gallery').children.length)$('gallery').textContent='No matching animals.';}
+function palette(){ $('palette').innerHTML='';colors.forEach(([n,c],i)=>{let b=document.createElement('button');b.className='swatch'+(i===color?' active':'');b.style.background=c;b.title=n;b.setAttribute('aria-label',n);b.onclick=()=>{color=i;palette()};$('palette').appendChild(b)});$('color').textContent='Selected: '+colors[color][0];}
+art.addEventListener('click',e=>{if(!e.target.classList.contains('paint'))return;history.push(snap());e.target.setAttribute('fill',colors[color][1]);saved[current]=snap();persist();status()});
+$('undo').onclick=()=>{if(history.length)restore(history.pop())};$('reset').onclick=()=>{history.push(snap());restore([])};$('print').onclick=()=>window.print();
+$('save').onclick=()=>{let clone=art.cloneNode(true);clone.setAttribute('xmlns','http://www.w3.org/2000/svg');clone.setAttribute('width','1080');clone.setAttribute('height','900');clone.querySelectorAll('.paint').forEach(x=>{x.setAttribute('stroke','#282238');x.setAttribute('stroke-width','3.5');x.setAttribute('stroke-linejoin','round');x.setAttribute('stroke-linecap','round')});let url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)],{type:'image/svg+xml'}));let img=new Image();img.onload=()=>{let c=document.createElement('canvas');c.width=1080;c.height=900;let ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,1080,900);ctx.drawImage(img,0,0,1080,900);URL.revokeObjectURL(url);let a=document.createElement('a');a.download=animals[current].name+'.png';a.href=c.toDataURL('image/png');a.click()};img.onerror=()=>{URL.revokeObjectURL(url);alert('Image export unavailable in this browser.')};img.src=url};
+['All',...new Set(animals.map(a=>a.cat))].forEach(c=>{let o=document.createElement('option');o.value=c;o.textContent=c;$('cat').appendChild(o)});$('cat').onchange=gallery;$('search').oninput=gallery;palette();show();
+</script></html>
